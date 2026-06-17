@@ -1,0 +1,79 @@
+diff --git a/Functions/Cluster_codas.m b/Functions/Cluster_codas.m
+index f0d2389..095ae72 100644
+--- a/Functions/Cluster_codas.m
++++ b/Functions/Cluster_codas.m
+@@ -1,4 +1,4 @@
+-function [L_hat_inds,L_hat,U_max]=Cluster_codas(sim,IPI,Locs,Pks)
++function [L_hat_inds,L_hat,U_max,skipped_sizes]=Cluster_codas(sim,IPI,Locs,Pks)
+ 
+ %   AUTHOR:         Guy Gubnitsky
+ %   DATE:           February 2024
+@@ -46,15 +46,20 @@ end
+     alpha3=0.1;
+     C_lim=1e5;  % Capacity limit- limit over the maximum matrix rank matlab can handle. Larger matrices will divided by loops.
+  
+-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%    
++%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+ %%%%%%%%% Clustering and Detection%%%%%%%%%%%%%%%
+ 
++% 6-minute timeout
++TIMEOUT_SECONDS = 360;
++t_cluster_start = tic;
++
+ % Variables initialization
+ k=0;   % initialize clustering iteration index
+ Ls=Locs;
+ L=length(Ls);
+-S=[sim ; zeros(1,length(Locs))]; % intialize feature similarity matrix
++S=sim; % similarity matrix (removed zeros row that caused dimension mismatch)
+ L_hat={};  U_max=[]; L_hat_inds={};
++skipped_sizes=[];  % Track which cluster sizes were skipped due to combination limit
+ 
+ while(1)
+ 
+@@ -76,8 +81,22 @@ while(1)
+     end
+ 
+     for i=3:Max_rank  % evaluate likelihood scores on clusters of size ranges between 3 clicks and Max_rank clicks
+-         
++
++         % Check timeout at start of each cluster size iteration
++         if toc(t_cluster_start) > TIMEOUT_SECONDS
++             error('TIMEOUT:Cluster_codas', '6-minute timeout reached');
++         end
++
+          v = 1:length(Locs);
++
++         % FOOLPROOF: Check combination count BEFORE creating matrix
++         % nchoosek(n,k) with scalars returns just the count (instant)
++         expected_combs = nchoosek(length(Locs), i);
++         if expected_combs > 1000000  % Skip if >1 million combinations
++             skipped_sizes = [skipped_sizes, i];  % Record skipped size
++             continue;  % Skip this cluster size, try next
++         end
++
+          AllCombs = nchoosek(v,i);
+          AllCombs_bank(i).comb=AllCombs; % store all index combination of clicks in clusters of size i
+       %% Optional for reducing runtime: ICI extreame values calculation for removing irrelevant clusters 
+@@ -107,6 +126,10 @@ while(1)
+             C_slices=floor(C_lim/(size(S,1)^3));
+             C_iterations=floor(size(AllCombs_mat,1)/C_slices);
+             for Ci=1:C_iterations
++                % Check timeout in C_sum loop
++                if toc(t_cluster_start) > TIMEOUT_SECONDS
++                    error('TIMEOUT:Cluster_codas', '6-minute timeout reached');
++                end
+                 C_sum=[C_sum ; diag(AllCombs_mat((Ci-1)*C_slices+1:Ci*C_slices,:)*S*AllCombs_mat((Ci-1)*C_slices+1:Ci*C_slices,:)')];
+             end
+                 C_sum=[C_sum ; diag(AllCombs_mat(Ci*C_slices+1:end,:)*S*AllCombs_mat(Ci*C_slices+1:end,:)')];
+@@ -137,6 +160,10 @@ while(1)
+         %% Evaluate the temporal likelihood using MGGD (Multivariate-Generalized-Gaussian-Distribution) model
+             
+         for iter=1:length(G_ind)
++            % Check timeout every 100 iterations
++            if mod(iter, 100) == 0 && toc(t_cluster_start) > TIMEOUT_SECONDS
++                error('TIMEOUT:Cluster_codas', '6-minute timeout reached');
++            end
+             for q=1:NOC
+                 if Rank==3
+                     L_t(G_ind(iter))=L_t(G_ind(iter))+MGGD_fun(observation(G_ind(iter),:),Params(Rank).Sigma{q},Params(Rank).Beta(q),Params(Rank).mu(q,:),Params(Rank).m(q),p)/Params(Rank).Z_max(q);

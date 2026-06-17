@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.DS_Store
+
+# External MATLAB detector — clone it yourself (see detector_setup/SETUP.md); never uploaded
+detector/
+
+# Python virtual environments
+venv/
+.venv/
+*.egg-info/

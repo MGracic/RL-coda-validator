@@ -1,0 +1,93 @@
+# v4 BALANCED Configuration - Optimize for ROC-AUC
+
+experiment_name: v4_cpo_balanced"
+# NOTE: dataset_path is vestigial — train_cpo_balanced.py loads train/val/test_split.csv
+# from training/data/ (see training/data/README.md). This line is not read.
+# dataset_path: "rl_results_balanced/train_split.csv"
+
+# Model architecture
+model:
+  obs_dim: 5
+  hidden: [128, 128]
+  dropout_p: 0.1
+  has_cost_head: true
+
+# BALANCED Training parameters
+train:
+  lr_init: 3.0e-4
+  lr_final: 1.0e-5
+  entcoef_init: 0.08
+  entcoef_final: 0.01
+  clip: 0.15
+  target_kl: 0.01
+  aux_coef: 0.10
+
+  # RELAXED CPO constraint - allow more FPs for better recall
+  cpo:
+    alpha: 0.30        # RELAXED: Higher FPR allowed (was 0.15)
+    beta: 0.90         # RELAXED: Less conservative (was 0.85)
+    damping_coef: 0.01
+    backtrack_iters: 10
+    backtrack_alpha: 0.5
+
+# Training stages - focus on ranking ability first
+stages:
+  S1: 80000    # LONGER warm-up for better ranking
+  S2: 60000    # Mild constraint
+  S3: 60000    # Moderate constraint
+  S4: 80000    # Capacity upgrade
+  S5: 60000    # Refinement
+  S6: 60000    # Final polish
+
+# RELAXED Stage-specific alpha values
+stage_alphas:
+  S1: null     # No constraint - focus on ranking
+  S2: 0.70     # RELAXED: Start loose (was 0.50)
+  S3: 0.55     # RELAXED: Gradual tightening (was 0.35)
+  S4: 0.45     # RELAXED: (was 0.25)
+  S5: 0.35     # RELAXED: (was 0.18)
+  S6: null     # Dynamic
+
+# BALANCED Environment - symmetric rewards
+env:
+  reward_tp: 1.0
+  reward_tn: 1.0
+  reward_fp: -1.0     # BALANCED: Equal penalty (was -1.5)
+  reward_fn: -1.0     # BALANCED: Equal penalty (was -0.8)
+  lambda_conf: 0.9
+  lambda_unc: 0.3
+  adversarial_ratio: 2.0
+  hard_negative_threshold: 0.7
+  noise_schedule: "progressive"
+  curriculum_phases: 3
+
+# Evaluation - BALANCED threshold selection
+eval:
+  mc_samples: 50
+  mc_temp_samples: 20
+  threshold_method: "f1_optimal"  # CHANGED: Optimize F1, not FPR
+  target_recall: 0.80             # Lower target for balance
+  target_fpr: 0.30                # RELAXED: Higher FPR allowed
+  temperature_scaling: true
+  robustness_tests: true
+  noise_levels: [0.05, 0.10, 0.15, 0.20]
+
+# Feasibility gating
+feasibility:
+  min_success_rate: 0.65  # RELAXED (was 0.75)
+  window_size: 20
+  enable_gating: true
+
+# BALANCED Target metrics - prioritize AUC
+targets:
+  f1_min: 0.85            # Higher F1 target
+  recall_min: 0.80
+  fpr_max: 0.30           # RELAXED
+  ece_max: 0.05
+  roc_auc_min: 0.96       # PRIMARY TARGET
+
+logging:
+  log_interval: 100
+  eval_interval: 2000
+  checkpoint_interval: 20000
+  save_all_stages: true

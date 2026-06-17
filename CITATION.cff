@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Sperm Whale Coda Validator (CPO Reinforcement Learning)"
+abstract: >-
+  A Constrained Policy Optimization (CPO) reinforcement-learning classifier that labels sperm whale
+  coda detections as true codas or false positives from 5 acoustic features, with Python and MATLAB
+  implementations.
+authors:
+  - family-names: Gracic
+    given-names: Mak
+license: MIT
+version: "1.0.0"
+date-released: "2026-05-27"
+keywords:
+  - bioacoustics
+  - sperm whale
+  - coda detection
+  - reinforcement learning
+  - constrained policy optimization
